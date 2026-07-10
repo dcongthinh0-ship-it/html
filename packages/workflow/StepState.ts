@@ -27,6 +27,7 @@ export function markStepSuccess(state: WorkflowState, step: StepName, startedAt:
 }
 
 export function markStepFailed(state: WorkflowState, step: StepName, error: unknown, startedAt: number): WorkflowState {
+  const message = error instanceof Error ? error.message : String(error);
   return {
     ...state,
     [step]: {
@@ -34,7 +35,7 @@ export function markStepFailed(state: WorkflowState, step: StepName, error: unkn
       status: "failed",
       finished_at: new Date().toISOString(),
       duration_ms: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error)
+      error: message.length <= 2_000 ? message : `…${message.slice(-1_999)}`
     }
   };
 }

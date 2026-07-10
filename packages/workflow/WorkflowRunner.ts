@@ -52,8 +52,20 @@ const createDefaultRenderExecutor: RenderExecutorFactory = ({ paths, statusStore
   new RemotionFfmpegRenderExecutor({
     statusStore,
     remotionCommand: paths.workspaceFile("node_modules/.bin/remotion"),
+    browserExecutable: findBrowserExecutable(),
+    concurrency: 1,
     durationToleranceSeconds: 3
   });
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.REMOTION_BROWSER_EXECUTABLE,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+  ].filter((candidate): candidate is string => Boolean(candidate));
+  return candidates.find((candidate) => existsSync(candidate));
+}
 
 export class WorkflowRunner {
   constructor(
@@ -175,6 +187,16 @@ export class WorkflowRunner {
             // The estimated timing remains usable; QA records any duration mismatch later.
           }
         }
+        if (measuredDurationSeconds) {
+          const renderProps = project.files["animation/remotion-props.json"] as RenderPropsForTiming | undefined;
+          if (renderProps) {
+            await this.store.writeJson(
+              projectId,
+              "animation/remotion-props.json",
+              alignRenderPropsToAudio(renderProps, measuredDurationSeconds)
+            );
+          }
+        }
         const alignmentIssues = validateSubtitleAlignment(segments, measuredDurationSeconds, request.subtitle_style?.max_chars ?? 22);
         await this.store.writeText(projectId, "voice/tts-input.txt", voice.ttsInput);
         await this.store.writeJson(projectId, "voice/voice-timing.json", {
@@ -254,7 +276,7 @@ export class WorkflowRunner {
         renderId,
         projectId,
         compositionId: "TechExplainerLandscapeTemplate",
-        entryPoint: paths.workspaceFile("packages/remotion/Root.tsx"),
+        entryPoint: paths.workspaceFile("packages/remotion/entry.ts"),
         propsPath,
         audioPath,
         outputPath: finalPath,
@@ -316,6 +338,31 @@ function extractMediaDuration(probe: Record<string, unknown>) {
     if (Number.isFinite(duration) && duration > 0) return duration;
   }
   return undefined;
+}
+
+interface RenderPropsForTiming {
+  video?: { durationSeconds?: number; [key: string]: unknown };
+  scenes?: Array<{ start_time?: number; end_time?: number; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
+
+function alignRenderPropsToAudio(props: RenderPropsForTiming, durationSeconds: number): RenderPropsForTiming {
+  const sceneEnd = Math.max(0, ...(props.scenes ?? []).map((scene) => Number(scene.end_time) || 0));
+  const plannedDuration = Number(props.video?.durationSeconds) || sceneEnd || durationSeconds;
+  const scale = durationSeconds / plannedDuration;
+  return {
+    ...props,
+    video: { ...props.video, durationSeconds },
+    scenes: props.scenes?.map((scene) => ({
+      ...scene,
+      start_time: roundTiming((Number(scene.start_time) || 0) * scale),
+      end_time: roundTiming((Number(scene.end_time) || 0) * scale)
+    }))
+  };
+}
+
+function roundTiming(value: number) {
+  return Math.round(value * 1_000) / 1_000;
 }
 
 interface RenderPathSet {

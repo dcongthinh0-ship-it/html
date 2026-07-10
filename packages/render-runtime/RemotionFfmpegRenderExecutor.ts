@@ -48,6 +48,8 @@ export interface RemotionFfmpegRenderExecutorOptions {
   remotionCommand?: string;
   ffmpegCommand?: string;
   ffprobeCommand?: string;
+  browserExecutable?: string;
+  concurrency?: number;
   durationToleranceSeconds?: number;
   commandTimeoutMs?: number;
 }
@@ -59,6 +61,8 @@ export class RemotionFfmpegRenderExecutor implements RenderExecutor {
   private readonly remotionCommand: string;
   private readonly ffmpegCommand: string;
   private readonly ffprobeCommand: string;
+  private readonly browserExecutable?: string;
+  private readonly concurrency?: number;
   private readonly durationToleranceSeconds: number;
   private readonly commandTimeoutMs: number;
 
@@ -69,6 +73,8 @@ export class RemotionFfmpegRenderExecutor implements RenderExecutor {
     this.remotionCommand = options.remotionCommand ?? "remotion";
     this.ffmpegCommand = options.ffmpegCommand ?? "ffmpeg";
     this.ffprobeCommand = options.ffprobeCommand ?? "ffprobe";
+    this.browserExecutable = options.browserExecutable;
+    this.concurrency = options.concurrency;
     this.durationToleranceSeconds = options.durationToleranceSeconds ?? 0.5;
     this.commandTimeoutMs = options.commandTimeoutMs ?? 30 * 60 * 1000;
     if (this.durationToleranceSeconds < 0) throw new Error("durationToleranceSeconds cannot be negative");
@@ -90,19 +96,22 @@ export class RemotionFfmpegRenderExecutor implements RenderExecutor {
       ]);
 
       await this.update(request, "rendering", 0.15);
+      const remotionArgs = [
+        "render",
+        request.entryPoint,
+        request.compositionId,
+        intermediatePath,
+        "--props",
+        request.propsPath,
+        "--codec",
+        "h264",
+        "--muted"
+      ];
+      if (this.concurrency) remotionArgs.push("--concurrency", String(this.concurrency));
+      if (this.browserExecutable) remotionArgs.push("--browser-executable", this.browserExecutable);
       await this.runCommand({
         file: this.remotionCommand,
-        args: [
-          "render",
-          request.entryPoint,
-          request.compositionId,
-          intermediatePath,
-          "--props",
-          request.propsPath,
-          "--codec",
-          "h264",
-          "--muted"
-        ],
+        args: remotionArgs,
         timeoutMs: this.commandTimeoutMs
       });
       await assertNonEmptyOutput(intermediatePath, "Remotion");
@@ -207,9 +216,10 @@ export class RemotionFfmpegRenderExecutor implements RenderExecutor {
   private async runCommand(invocation: CommandInvocation) {
     const result = await this.commandRunner.run(invocation);
     if (result.exitCode !== 0) {
+      const diagnostic = commandDiagnostic(result.stderr);
       throw new RenderExecutionError(
         "COMMAND_FAILED",
-        `${invocation.file} exited with code ${result.exitCode}: ${result.stderr.trim() || "no diagnostic output"}`,
+        `${invocation.file} exited with code ${result.exitCode}: ${diagnostic}`,
         { command: invocation.file, exitCode: result.exitCode }
       );
     }
@@ -248,6 +258,12 @@ export class RemotionFfmpegRenderExecutor implements RenderExecutor {
       await this.onProgress(event);
     }
   }
+}
+
+function commandDiagnostic(stderr: string) {
+  const normalized = stderr.trim() || "no diagnostic output";
+  const maxLength = 1_750;
+  return normalized.length <= maxLength ? normalized : `…${normalized.slice(-maxLength)}`;
 }
 
 function statusForStage(stage: RenderStage): RenderStatus {

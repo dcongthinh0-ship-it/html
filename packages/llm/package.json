@@ -6,6 +6,9 @@
   "exports": {
     ".": "./index.ts"
   },
+  "dependencies": {
+    "undici": "^7.28.0"
+  },
   "scripts": {
     "test": "tsx --test *.test.ts"
   }

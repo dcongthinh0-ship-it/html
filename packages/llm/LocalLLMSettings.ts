@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export interface LocalLLMSettingsInput {
@@ -12,20 +12,23 @@ export interface LocalLLMSettingsInput {
 const LOCAL_ENV_FILE = ".env.local";
 
 export async function loadLocalLLMSettings(cwd = process.cwd()) {
-  const values = parseEnv(await readLocalEnvFile(cwd));
+  const directory = resolveLocalSettingsDirectory(cwd);
+  const values = parseEnv(await readLocalEnvFile(directory));
   applyLLMSettingsToProcess(values);
   return values;
 }
 
 export function loadLocalLLMSettingsSync(cwd = process.cwd()) {
-  const values = parseEnv(readLocalEnvFileSync(cwd));
+  const directory = resolveLocalSettingsDirectory(cwd);
+  const values = parseEnv(readLocalEnvFileSync(directory));
   applyLLMSettingsToProcess(values);
   return values;
 }
 
 export async function saveLocalLLMSettings(input: LocalLLMSettingsInput, cwd = process.cwd()) {
-  const file = path.join(cwd, LOCAL_ENV_FILE);
-  const values = parseEnv(await readLocalEnvFile(cwd));
+  const directory = resolveLocalSettingsDirectory(cwd);
+  const file = path.join(directory, LOCAL_ENV_FILE);
+  const values = parseEnv(await readLocalEnvFile(directory));
   const next = {
     ...values,
     LLM_PROVIDER: input.provider || values.LLM_PROVIDER || "openai",
@@ -45,6 +48,18 @@ export async function saveLocalLLMSettings(input: LocalLLMSettingsInput, cwd = p
   await writeFile(file, rendered, "utf8");
   applyLLMSettingsToProcess(next);
   return next;
+}
+
+export function resolveLocalSettingsDirectory(cwd = process.cwd()) {
+  const start = path.resolve(cwd);
+  let directory = start;
+
+  while (true) {
+    if (existsSync(path.join(directory, LOCAL_ENV_FILE)) || isWorkspaceRoot(directory)) return directory;
+    const parent = path.dirname(directory);
+    if (parent === directory) return start;
+    directory = parent;
+  }
 }
 
 export function applyLLMSettingsToProcess(values: Record<string, string>) {
@@ -97,6 +112,17 @@ function readLocalEnvFileSync(cwd: string) {
     return readFileSync(path.join(cwd, LOCAL_ENV_FILE), "utf8");
   } catch {
     return "";
+  }
+}
+
+function isWorkspaceRoot(directory: string) {
+  try {
+    const packageJson = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as {
+      workspaces?: unknown;
+    };
+    return Array.isArray(packageJson.workspaces) || Boolean(packageJson.workspaces);
+  } catch {
+    return false;
   }
 }
 

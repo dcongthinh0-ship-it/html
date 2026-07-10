@@ -72,6 +72,7 @@ describe("RemotionFfmpegRenderExecutor", () => {
     const executor = new RemotionFfmpegRenderExecutor({
       commandRunner: runner,
       statusStore: statuses,
+      browserExecutable: "/Applications/Test Browser",
       onProgress: async (event) => {
         events.push(event);
       },
@@ -87,6 +88,7 @@ describe("RemotionFfmpegRenderExecutor", () => {
     assert.equal(await readFile(result.outputAsset.location.type === "local" ? result.outputAsset.location.path : "", "utf8"), "final-video");
     assert.deepEqual(runner.calls.map((call) => call.file), ["remotion", "ffmpeg", "ffprobe"]);
     assert.ok(runner.calls.every((call) => Array.isArray(call.args)));
+    assert.deepEqual(runner.calls[0].args.slice(-2), ["--browser-executable", "/Applications/Test Browser"]);
     assert.equal(statuses.get("render-1")?.status, "succeeded");
     assert.deepEqual(events.map((event) => event.stage), ["validating", "rendering", "muxing", "verifying", "completed"]);
   });

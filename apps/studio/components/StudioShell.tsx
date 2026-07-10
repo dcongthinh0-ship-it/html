@@ -97,6 +97,7 @@ export function StudioShell() {
   const script = project ? getScript(project) : { title: "", hook: "", chapters: [] };
   const scenes = project ? getScenes(project) : [];
   const animationProps = project ? getAnimationProps(project) : null;
+  const renderStatus = (project?.files["render/render-status.json"] ?? {}) as { ready?: boolean };
   const candidates = project ? getCandidates(project) : [];
   const transcripts = project ? getTranscriptMap(project) : new Map<string, TranscriptTrace>();
   const insight = project ? getInsight(project) : {};
@@ -337,6 +338,7 @@ export function StudioShell() {
               scenes={scenes.length}
               chapters={script.chapters.length}
               animationProps={animationProps}
+              finalVideoUrl={project && renderStatus.ready ? `/api/projects/${project.manifest.project_id}/video` : ""}
             />
           </div>
         </section>
@@ -596,7 +598,8 @@ function LiveAnimationPreview({
   sources,
   scenes,
   chapters,
-  animationProps
+  animationProps,
+  finalVideoUrl
 }: {
   title: string;
   projectName: string;
@@ -604,6 +607,7 @@ function LiveAnimationPreview({
   scenes: number;
   chapters: number;
   animationProps: TemplateProps | null;
+  finalVideoUrl: string;
 }) {
   const durationSeconds = animationProps?.video?.durationSeconds ?? 300;
   return (
@@ -612,13 +616,22 @@ function LiveAnimationPreview({
       <div className="relative z-10 flex items-center justify-between">
         <div className="inline-flex items-center gap-2 rounded-full border border-[#c4d8ff] bg-[#e8f1ff] px-4 py-2 text-sm font-black text-[#214f9b]">
           <Play className="h-4 w-4 fill-[#214f9b]" />
-          16:9 动画预览
+          {finalVideoUrl ? "成片播放" : "16:9 动画预览"}
         </div>
         <div className="rounded-full bg-[#15110d] px-3 py-1.5 text-xs font-black text-[#fff3de]">你的作品画面</div>
       </div>
 
       <div className="relative z-10 mt-5 min-h-0 flex-1 overflow-hidden rounded-[28px] border border-white/70 bg-[#fffaf1]/86 shadow-[0_30px_80px_rgba(93,66,34,.18)]">
-        {animationProps?.scenes?.length ? (
+        {finalVideoUrl ? (
+          <video
+            key={finalVideoUrl}
+            src={finalVideoUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="h-full w-full bg-black object-contain"
+          />
+        ) : animationProps?.scenes?.length ? (
           <Player
             component={TechExplainerLandscapeTemplate}
             durationInFrames={Math.max(90, Math.round(durationSeconds * 30))}

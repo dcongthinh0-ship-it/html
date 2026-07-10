@@ -10,3 +10,4 @@ export * from "./LLMCallLogger";
 export * from "./ModelPolicyRouter";
 export * from "./BudgetLedger";
 export * from "./AgentTrace";
+export * from "./ProxyAwareFetch";

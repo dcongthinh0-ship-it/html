@@ -1,16 +1,21 @@
 import { BaseLLMProvider, type LLMCallOptions, type LLMMessage, type LLMResponse } from "./BaseLLMProvider";
+import { createProxyAwareFetch, type HttpFetch } from "./ProxyAwareFetch";
 
 export interface OpenAICompatibleConfig {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  timeoutMs?: number;
 }
 
 export class OpenAICompatibleProvider extends BaseLLMProvider {
   readonly name: string = "openai-compatible";
   readonly model: string;
 
-  constructor(private config: OpenAICompatibleConfig) {
+  constructor(
+    private config: OpenAICompatibleConfig,
+    private readonly httpFetch: HttpFetch = createProxyAwareFetch()
+  ) {
     super();
     this.model = config.model || "gpt-compatible";
   }
@@ -28,12 +33,13 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
       };
     }
 
-    const response = await fetch(`${this.config.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    const response = await this.httpFetch(`${this.config.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.config.apiKey}`
       },
+      signal: AbortSignal.timeout(this.config.timeoutMs ?? 120_000),
       body: JSON.stringify({
         model: this.model,
         messages,
