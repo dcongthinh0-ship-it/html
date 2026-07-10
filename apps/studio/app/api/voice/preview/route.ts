@@ -16,13 +16,24 @@ const previewCopy: Record<string, string> = {
   Yuna: "안녕하세요. 이것은 영상 목소리 미리듣기입니다."
 };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const voice = url.searchParams.get("voice");
+  if (voice) {
+    const provider = url.searchParams.get("provider") ?? "macos-say";
+    const parsed = requestSchema.parse({ provider, voice });
+    return synthesizePreview(parsed.provider, parsed.voice);
+  }
   const capabilities = await createDefaultVoiceRegistry().capabilities();
   return Response.json({ capabilities });
 }
 
 export async function POST(request: Request) {
   const { provider, voice } = requestSchema.parse(await request.json());
+  return synthesizePreview(provider, voice);
+}
+
+async function synthesizePreview(provider: "macos-say" | "edge-tts", voice: string) {
   const directory = await mkdtemp(path.join(tmpdir(), "studio-voice-"));
   const outputPath = path.join(directory, provider === "edge-tts" ? "preview.mp3" : "preview.wav");
 

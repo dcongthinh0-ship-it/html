@@ -148,7 +148,7 @@ export function StudioShell() {
           style: "技术解释",
           persona: "懂技术的朋友",
           time_range: "最近30天",
-          source_platforms: ["YouTube", "TikTok", "Instagram", "X", "B站", "抖音", "GitHub", "Web"],
+          source_platforms: ["YouTube", "TikTok", "Instagram", "X", "B站", "抖音", "GitHub", "Product Hunt", "Hacker News", "Web"],
           output_format: "landscape_16_9",
           full_animation: true,
           voice: { provider: "macos-say", voice, speed: "1.0" },
@@ -482,24 +482,16 @@ function VoicePreviewButton({ voice }: { voice: VoiceChoice }) {
       return;
     }
     try {
-      const response = await fetch("/api/voice/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ voice })
-      });
-      if (!response.ok) throw new Error("声音暂不可用");
-      const source = URL.createObjectURL(await response.blob());
-      const audio = new Audio(source);
+      const audio = new Audio(`/api/voice/preview?provider=macos-say&voice=${encodeURIComponent(voice)}`);
       audioRef.current = audio;
       audio.onended = () => {
-        URL.revokeObjectURL(source);
         setIsPlaying(false);
       };
+      audio.onerror = () => setIsPlaying(false);
       audio.onpause = () => setIsPlaying(false);
       setIsPlaying(true);
       await audio.play();
-    } catch (error) {
-      console.error("声音试听失败", error);
+    } catch {
       setIsPlaying(false);
     }
   }
@@ -634,6 +626,7 @@ function LiveAnimationPreview({
             compositionWidth={1920}
             compositionHeight={1080}
             inputProps={animationProps}
+            acknowledgeRemotionLicense
             controls
             loop
             style={{ width: "100%", height: "100%" }}

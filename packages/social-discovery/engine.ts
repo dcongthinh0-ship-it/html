@@ -84,7 +84,7 @@ export class MultiSocialDiscoveryAgent {
     }
 
     const deduplicated = dedupePreparedCandidates(prepared);
-    const candidates = rankCandidates(deduplicated.candidates, request, asOf).slice(0, maxCandidates);
+    const candidates = selectPlatformDiverseCandidates(rankCandidates(deduplicated.candidates, request, asOf), maxCandidates);
     return {
       candidates,
       internal: {
@@ -290,6 +290,28 @@ export class MultiSocialDiscoveryAgent {
     if (!provider) throw new Error(`Unknown social discovery provider: ${providerId}`);
     return provider;
   }
+}
+
+function selectPlatformDiverseCandidates<T extends { platform: string; canonical_url: string }>(ranked: T[], maxCandidates: number): T[] {
+  const platforms = new Set(ranked.map((candidate) => candidate.platform));
+  if (platforms.size < 2) return ranked.slice(0, maxCandidates);
+  const perPlatform = Math.max(2, Math.ceil(maxCandidates / 2));
+  const counts = new Map<string, number>();
+  const selected: T[] = [];
+  const selectedUrls = new Set<string>();
+  for (const candidate of ranked) {
+    if ((counts.get(candidate.platform) ?? 0) >= perPlatform) continue;
+    selected.push(candidate);
+    selectedUrls.add(candidate.canonical_url);
+    counts.set(candidate.platform, (counts.get(candidate.platform) ?? 0) + 1);
+    if (selected.length === maxCandidates) return selected;
+  }
+  for (const candidate of ranked) {
+    if (selectedUrls.has(candidate.canonical_url)) continue;
+    selected.push(candidate);
+    if (selected.length === maxCandidates) break;
+  }
+  return selected;
 }
 
 /** A descriptive alias for consumers that treat the implementation as an engine. */

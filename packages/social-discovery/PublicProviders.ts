@@ -6,6 +6,7 @@ import type {
 } from "./types";
 
 type Fetcher = typeof fetch;
+const execFileAsync = promisify(execFile);
 
 abstract class FetchProvider implements SocialDiscoveryProvider {
   abstract readonly id: string;
@@ -172,13 +173,33 @@ export class BraveWebSearchProvider extends FetchProvider {
 }
 
 export function createPublicSocialProviders(fetcher?: Fetcher): SocialDiscoveryProvider[] {
+  const transport = fetcher ?? createCurlFetcher();
   return [
-    new GitHubPublicSearchProvider(fetcher),
-    new HackerNewsPublicSearchProvider(fetcher),
-    new BilibiliPublicSearchProvider(fetcher),
-    new ProductHuntSearchProvider(fetcher),
-    new BraveWebSearchProvider(fetcher)
+    new GitHubPublicSearchProvider(transport),
+    new HackerNewsPublicSearchProvider(transport),
+    new BilibiliPublicSearchProvider(transport),
+    new ProductHuntSearchProvider(transport),
+    new BraveWebSearchProvider(transport)
   ];
+}
+
+/** Local-first transport that respects system proxy settings used by curl. */
+export function createCurlFetcher(): Fetcher {
+  return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const args = ["--silent", "--show-error", "--location", "--max-time", "12", "--request", init.method ?? "GET"];
+    const headers = new Headers(init.headers);
+    headers.forEach((value, key) => args.push("--header", `${key}: ${value}`));
+    if (typeof init.body === "string") args.push("--data-binary", init.body);
+    args.push("--write-out", "\n%{http_code}", String(input));
+    const { stdout } = await execFileAsync("curl", args, {
+      signal: init.signal ?? undefined,
+      maxBuffer: 10 * 1024 * 1024
+    });
+    const boundary = stdout.lastIndexOf("\n");
+    const body = boundary >= 0 ? stdout.slice(0, boundary) : stdout;
+    const status = Number(boundary >= 0 ? stdout.slice(boundary + 1) : 200);
+    return new Response(body, { status: Number.isInteger(status) && status >= 100 ? status : 200, headers: { "Content-Type": "application/json" } });
+  }) as Fetcher;
 }
 
 function stripHtml(value: string) {
@@ -195,3 +216,5 @@ function stableId(value: string) {
   for (const character of value) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
   return (hash >>> 0).toString(36);
 }
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
