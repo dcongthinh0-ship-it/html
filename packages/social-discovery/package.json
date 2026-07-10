@@ -1,0 +1,17 @@
+{
+  "name": "@hot-explainer/social-discovery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/shared": "0.1.0",
+    "@hot-explainer/sources": "0.1.0"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts",
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

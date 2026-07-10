@@ -1,0 +1,19 @@
+{
+  "name": "@hot-explainer/workflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@hot-explainer/asset-intake": "0.1.0",
+    "@hot-explainer/assets": "0.1.0",
+    "@hot-explainer/render-runtime": "0.1.0",
+    "@hot-explainer/media-worker-client": "0.1.0",
+    "@hot-explainer/voice-runtime": "0.1.0"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts"
+  }
+}

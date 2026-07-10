@@ -1,0 +1,18 @@
+{
+  "name": "@hot-explainer/workflow-definitions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/agent-catalog": "0.1.0",
+    "@hot-explainer/workflow-engine": "0.1.0",
+    "zod": "^3.23.8"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts",
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

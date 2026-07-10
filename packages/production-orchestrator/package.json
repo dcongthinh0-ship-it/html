@@ -1,0 +1,19 @@
+{
+  "name": "@hot-explainer/production-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/domain": "0.1.0",
+    "@hot-explainer/shared": "0.1.0",
+    "@hot-explainer/workflow-definitions": "0.1.0",
+    "@hot-explainer/workflow-engine": "0.1.0"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts",
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

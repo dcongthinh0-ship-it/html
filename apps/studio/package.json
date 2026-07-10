@@ -1,0 +1,26 @@
+{
+  "name": "studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rm -rf .next && next dev",
+    "build": "next build",
+    "lint": "next lint",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@hot-explainer/assets": "0.1.0",
+    "@hot-explainer/domain": "0.1.0",
+    "@hot-explainer/agents": "0.1.0",
+    "@hot-explainer/llm": "0.1.0",
+    "@hot-explainer/remotion": "0.1.0",
+    "@hot-explainer/production-orchestrator": "0.1.0",
+    "@hot-explainer/shared": "0.1.0",
+    "@hot-explainer/sources": "0.1.0",
+    "@hot-explainer/storage": "0.1.0",
+    "@hot-explainer/video": "0.1.0",
+    "@hot-explainer/voice-runtime": "0.1.0",
+    "@hot-explainer/workflow": "0.1.0"
+  }
+}

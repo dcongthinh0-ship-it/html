@@ -1,0 +1,51 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": {
+      "@hot-explainer/domain": ["packages/domain/index.ts"],
+      "@hot-explainer/assets": ["packages/assets/index.ts"],
+      "@hot-explainer/agent-runtime": ["packages/agent-runtime/index.ts"],
+      "@hot-explainer/skill-runtime": ["packages/skill-runtime/index.ts"],
+      "@hot-explainer/mcp-tools": ["packages/mcp-tools/index.ts"],
+      "@hot-explainer/workflow-engine": ["packages/workflow-engine/index.ts"],
+      "@hot-explainer/agent-catalog": ["packages/agent-catalog/index.ts"],
+      "@hot-explainer/workflow-definitions": ["packages/workflow-definitions/index.ts"],
+      "@hot-explainer/media-worker-client": ["packages/media-worker-client/index.ts"],
+      "@hot-explainer/voice-runtime": ["packages/voice-runtime/index.ts"],
+      "@hot-explainer/visual-pipeline": ["packages/visual-pipeline/index.ts"],
+      "@hot-explainer/render-runtime": ["packages/render-runtime/index.ts"],
+      "@hot-explainer/evaluation": ["packages/evaluation/index.ts"],
+      "@hot-explainer/asset-intake": ["packages/asset-intake/index.ts"],
+      "@hot-explainer/social-discovery": ["packages/social-discovery/index.ts"],
+      "@hot-explainer/production-orchestrator": ["packages/production-orchestrator/index.ts"],
+      "@hot-explainer/shared": ["packages/shared/index.ts"],
+      "@hot-explainer/storage": ["packages/storage/index.ts"],
+      "@hot-explainer/workflow": ["packages/workflow/index.ts"],
+      "@hot-explainer/llm": ["packages/llm/index.ts"],
+      "@hot-explainer/agents": ["packages/agents/index.ts"],
+      "@hot-explainer/sources": ["packages/sources/index.ts"],
+      "@hot-explainer/video": ["packages/video/index.ts"],
+      "@hot-explainer/remotion": ["packages/remotion/index.ts"]
+    }
+  },
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "scripts/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

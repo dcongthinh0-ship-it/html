@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@hot-explainer/agent-catalog": ["packages/agent-catalog/index.ts"],
+      "@hot-explainer/agent-runtime": ["packages/agent-runtime/index.ts"],
+      "@hot-explainer/domain": ["packages/domain/index.ts"],
+      "@hot-explainer/skill-runtime": ["packages/skill-runtime/index.ts"],
+      "@hot-explainer/workflow-engine": ["packages/workflow-engine/index.ts"]
+    }
+  },
+  "include": ["./**/*.ts"],
+  "exclude": []
+}

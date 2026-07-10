@@ -1,0 +1,15 @@
+{
+  "name": "@hot-explainer/assets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/domain": "0.1.0"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts"
+  }
+}

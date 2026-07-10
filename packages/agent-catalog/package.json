@@ -1,0 +1,17 @@
+{
+  "name": "@hot-explainer/agent-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/agent-runtime": "0.1.0",
+    "@hot-explainer/skill-runtime": "0.1.0",
+    "zod": "^3.23.8"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --tsconfig tsconfig.json --test *.test.ts"
+  }
+}

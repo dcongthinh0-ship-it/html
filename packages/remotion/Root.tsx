@@ -1,0 +1,22 @@
+import React from "react";
+import { Composition } from "remotion";
+import { TechExplainerLandscapeTemplate } from "./templates/TechExplainerLandscapeTemplate";
+
+export const RemotionRoot = () => {
+  return (
+    <Composition
+      id="TechExplainerLandscapeTemplate"
+      component={TechExplainerLandscapeTemplate}
+      durationInFrames={9000}
+      fps={30}
+      width={1920}
+      height={1080}
+      defaultProps={{
+        video: { title: "外网热门内容横版全动画解读", subtitle: "中文原创科技讲解", durationSeconds: 300 },
+        scenes: []
+      }}
+    />
+  );
+};
+
+export default RemotionRoot;

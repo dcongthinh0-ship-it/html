@@ -1,0 +1,52 @@
+{
+  "name": "foreign-trend-animated-explainer-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first 16:9 animated explainer video automation studio.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace apps/studio run dev",
+    "build": "npm --workspace apps/studio run build",
+    "lint": "npm --workspace apps/studio run lint",
+    "typecheck": "tsc --noEmit",
+    "create-project": "tsx scripts/create-project.ts",
+    "workflow": "tsx scripts/run-workflow.ts",
+    "step": "tsx scripts/run-step.ts",
+    "render": "tsx scripts/render-project.ts",
+    "inspect": "tsx scripts/inspect-project.ts",
+    "inspect-source": "tsx scripts/inspect-source.ts",
+    "llm-status": "tsx scripts/llm-status.ts",
+    "test:foundation": "npm --workspace @hot-explainer/domain test && npm --workspace @hot-explainer/assets test && npm --workspace @hot-explainer/agent-runtime test",
+    "test:architecture": "npm --workspace @hot-explainer/skill-runtime test && npm --workspace @hot-explainer/mcp-tools test && npm --workspace @hot-explainer/workflow-engine test && npm --workspace @hot-explainer/agent-catalog test && npm --workspace @hot-explainer/workflow-definitions test && npm --workspace @hot-explainer/production-orchestrator test",
+    "test:media": "npm --workspace @hot-explainer/media-worker-client test && npm --workspace @hot-explainer/voice-runtime test && npm --workspace @hot-explainer/visual-pipeline test && npm --workspace @hot-explainer/render-runtime test && npm --workspace @hot-explainer/asset-intake test",
+    "test:product": "npm --workspace @hot-explainer/llm test && npm --workspace @hot-explainer/evaluation test && npm --workspace @hot-explainer/social-discovery test && npm --workspace @hot-explainer/agents test && npm --workspace @hot-explainer/workflow test && npm --workspace studio test",
+    "test:python": "python3 -m unittest discover -s workers/media-python -p 'test_*.py'",
+    "test": "npm run test:foundation && npm run test:architecture && npm run test:media && npm run test:product && npm run test:python"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.370",
+    "@remotion/player": "^4.0.370",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "next": "^15.0.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.370",
+    "tailwind-merge": "^2.5.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

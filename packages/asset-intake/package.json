@@ -1,0 +1,13 @@
+{
+  "name": "@hot-explainer/asset-intake",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/assets": "0.1.0",
+    "@hot-explainer/domain": "0.1.0",
+    "@hot-explainer/media-worker-client": "0.1.0"
+  },
+  "exports": { ".": "./index.ts" },
+  "scripts": { "test": "tsx --test *.test.ts" }
+}

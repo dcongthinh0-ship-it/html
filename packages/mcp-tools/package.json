@@ -1,0 +1,17 @@
+{
+  "name": "@hot-explainer/mcp-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hot-explainer/agent-runtime": "0.1.0",
+    "zod": "^3.23.8"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test *.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

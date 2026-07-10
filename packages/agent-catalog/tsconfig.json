@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@hot-explainer/domain": ["packages/domain/index.ts"],
+      "@hot-explainer/agent-runtime": ["packages/agent-runtime/index.ts"],
+      "@hot-explainer/skill-runtime": ["packages/skill-runtime/index.ts"]
+    }
+  },
+  "include": ["./*.ts"]
+}
