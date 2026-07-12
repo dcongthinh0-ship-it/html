@@ -39,11 +39,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.config.apiKey}`
       },
-      signal: AbortSignal.timeout(this.config.timeoutMs ?? 120_000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? this.config.timeoutMs ?? 120_000),
       body: JSON.stringify({
         model: this.model,
         messages,
         temperature: options.temperature ?? 0.4,
+        ...(options.enableThinking === undefined ? {} : { enable_thinking: options.enableThinking }),
         response_format: options.responseFormat === "json" ? { type: "json_object" } : undefined
       })
     });

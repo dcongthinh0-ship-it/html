@@ -34,13 +34,29 @@ type PulseStep = {
   icon: typeof Search;
 };
 
-type VoiceChoice = "Tingting" | "Sinji" | "Meijia" | "Yuna";
+type VoiceStyle = "neutral" | "professional" | "warm" | "energetic" | "calm";
 
-const voiceChoices: Array<{ id: VoiceChoice; label: string; note: string; preview: string }> = [
-  { id: "Tingting", label: "婷婷", note: "普通话女声", preview: "清晰、自然，适合知识讲解" },
-  { id: "Sinji", label: "善怡", note: "粤语女声", preview: "亲切、有节奏，适合轻松分享" },
-  { id: "Meijia", label: "美佳", note: "台湾女声", preview: "温和、舒缓，适合娓娓道来" },
-  { id: "Yuna", label: "Yuna", note: "韩语女声", preview: "明亮、利落，适合特别内容" }
+type VoiceChoice = {
+  id: string;
+  provider: "edge-tts";
+  label: string;
+  note: string;
+  preview: string;
+};
+
+const voiceChoices: VoiceChoice[] = [
+  { id: "zh-CN-XiaoxiaoNeural", provider: "edge-tts", label: "晓晓", note: "自然普通话女声", preview: "清晰、自然，适合知识讲解" },
+  { id: "zh-CN-YunxiNeural", provider: "edge-tts", label: "云希", note: "沉稳普通话男声", preview: "克制、清楚，适合深度拆解" },
+  { id: "zh-HK-HiuMaanNeural", provider: "edge-tts", label: "晓曼", note: "自然粤语女声", preview: "亲切、有节奏，适合轻松分享" },
+  { id: "zh-TW-HsiaoChenNeural", provider: "edge-tts", label: "曉臻", note: "自然台湾女声", preview: "温和、舒缓，适合娓娓道来" }
+];
+
+const voiceStyleChoices: Array<{ id: VoiceStyle; label: string }> = [
+  { id: "professional", label: "专业讲解" },
+  { id: "warm", label: "温和分享" },
+  { id: "energetic", label: "轻快有劲" },
+  { id: "calm", label: "沉稳克制" },
+  { id: "neutral", label: "自然中性" }
 ];
 
 const subtitleColors = ["#111827", "#2454a6", "#7c2d12", "#ffffff"];
@@ -63,8 +79,10 @@ export function StudioShell() {
   const [sourceLink, setSourceLink] = useState("");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [activeStage, setActiveStage] = useState<StageId>("sources");
-  const [voice, setVoice] = useState<VoiceChoice>("Tingting");
-  const [availableVoiceIds, setAvailableVoiceIds] = useState<Set<VoiceChoice> | null>(null);
+  const [voiceId, setVoiceId] = useState(voiceChoices[0]!.id);
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>("professional");
+  const [voiceSpeed, setVoiceSpeed] = useState("1.05");
+  const [availableVoiceKeys, setAvailableVoiceKeys] = useState<Set<string> | null>(null);
   const [subtitleMaxChars, setSubtitleMaxChars] = useState(22);
   const [subtitleFontSize, setSubtitleFontSize] = useState(44);
   const [subtitleColor, setSubtitleColor] = useState("#111827");
@@ -78,15 +96,14 @@ export function StudioShell() {
       .then(({ capabilities }) => {
         const ids = new Set(
           capabilities
-            .filter((item) => item.providerId === "macos-say" && item.available)
-            .flatMap((item) => item.voices.map((voiceItem) => voiceItem.id))
-            .filter((id): id is VoiceChoice => voiceChoices.some((choice) => choice.id === id))
+            .filter((item) => item.providerId === "edge-tts" && item.available)
+            .flatMap((item) => item.voices.map((voiceItem) => `${item.providerId}:${voiceItem.id}`))
         );
-        setAvailableVoiceIds(ids);
-        const first = voiceChoices.find((choice) => ids.has(choice.id));
-        if (first) setVoice((current) => ids.has(current) ? current : first.id);
+        setAvailableVoiceKeys(ids);
+        const first = voiceChoices.find((choice) => ids.has(`${choice.provider}:${choice.id}`));
+        if (first) setVoiceId((current) => ids.has(`edge-tts:${current}`) ? current : first.id);
       })
-      .catch(() => setAvailableVoiceIds(null));
+      .catch(() => setAvailableVoiceKeys(null));
   }, []);
 
   useEffect(() => {
@@ -102,11 +119,13 @@ export function StudioShell() {
   const transcripts = project ? getTranscriptMap(project) : new Map<string, TranscriptTrace>();
   const insight = project ? getInsight(project) : {};
   const understanding = project ? getUnderstanding(project) : null;
-  const visibleVoiceChoices = availableVoiceIds === null ? voiceChoices : voiceChoices.filter((choice) => availableVoiceIds.has(choice.id));
+  const visibleVoiceChoices = availableVoiceKeys === null ? voiceChoices : voiceChoices.filter((choice) => availableVoiceKeys.has(`${choice.provider}:${choice.id}`));
+  const selectedVoice = visibleVoiceChoices.find((choice) => choice.id === voiceId) ?? voiceChoices[0]!;
   const activeInput = entryMode === "idea" ? idea.trim() : entryMode === "link" ? sourceLink.trim() : sourceFile?.name ?? "";
   const draftLabel = entryMode === "idea" ? idea : entryMode === "link" ? sourceLink ? "链接解析任务" : "粘贴链接解析" : sourceFile?.name ?? "上传文件解读";
   const displayTopic = toDisplayChinese(script.title || project?.request.topic || project?.manifest.name || selectedProject?.manifest.name || draftLabel);
   const displayProjectName = toDisplayChinese(project?.request.topic || project?.manifest.name || selectedProject?.manifest.name || draftLabel);
+  const voiceSampleText = (script.chapters[0]?.voiceover || `这是一支关于${displayTopic}的原创讲解。我们会用真实证据，把复杂问题讲得清楚、自然、有节奏。`).slice(0, 320);
 
   async function refreshProjects() {
     try {
@@ -152,7 +171,15 @@ export function StudioShell() {
           source_platforms: ["YouTube", "TikTok", "Instagram", "X", "B站", "抖音", "GitHub", "Product Hunt", "Hacker News", "Web"],
           output_format: "landscape_16_9",
           full_animation: true,
-          voice: { provider: "macos-say", voice, speed: "1.0" },
+          voice: {
+            provider: selectedVoice.provider,
+            voice: selectedVoice.id,
+            speed: voiceSpeed,
+            style: voiceStyle,
+            pitch: "0Hz",
+            volume: "+0%",
+            development_fallback: false
+          },
           subtitle_style: {
             max_chars: subtitleMaxChars,
             font_size: subtitleFontSize,
@@ -303,12 +330,17 @@ export function StudioShell() {
               )}
             </div>
             <OutputSettings
-              voice={voice}
+              voice={selectedVoice}
               voiceChoices={visibleVoiceChoices}
+              voiceStyle={voiceStyle}
+              voiceSpeed={voiceSpeed}
+              sampleText={voiceSampleText}
               subtitleMaxChars={subtitleMaxChars}
               subtitleFontSize={subtitleFontSize}
               subtitleColor={subtitleColor}
-              onVoiceChange={setVoice}
+              onVoiceChange={setVoiceId}
+              onVoiceStyleChange={setVoiceStyle}
+              onVoiceSpeedChange={setVoiceSpeed}
               onMaxCharsChange={setSubtitleMaxChars}
               onFontSizeChange={setSubtitleFontSize}
               onColorChange={setSubtitleColor}
@@ -398,20 +430,30 @@ function CreationRoute({ project, stage, onRunStage }: { project: ProjectDetail 
 function OutputSettings({
   voice,
   voiceChoices,
+  voiceStyle,
+  voiceSpeed,
+  sampleText,
   subtitleMaxChars,
   subtitleFontSize,
   subtitleColor,
   onVoiceChange,
+  onVoiceStyleChange,
+  onVoiceSpeedChange,
   onMaxCharsChange,
   onFontSizeChange,
   onColorChange
 }: {
   voice: VoiceChoice;
-  voiceChoices: Array<{ id: VoiceChoice; label: string; note: string; preview: string }>;
+  voiceChoices: VoiceChoice[];
+  voiceStyle: VoiceStyle;
+  voiceSpeed: string;
+  sampleText: string;
   subtitleMaxChars: number;
   subtitleFontSize: number;
   subtitleColor: string;
-  onVoiceChange: (value: VoiceChoice) => void;
+  onVoiceChange: (value: string) => void;
+  onVoiceStyleChange: (value: VoiceStyle) => void;
+  onVoiceSpeedChange: (value: string) => void;
   onMaxCharsChange: (value: number) => void;
   onFontSizeChange: (value: number) => void;
   onColorChange: (value: string) => void;
@@ -428,18 +470,43 @@ function OutputSettings({
           配音声音
         </span>
         <select
-          value={voice}
-          onChange={(event) => onVoiceChange(event.target.value as VoiceChoice)}
+          value={voice.id}
+          onChange={(event) => onVoiceChange(event.target.value)}
           className="mt-1 h-10 w-full rounded-[16px] border border-[#d9c7aa] bg-white px-3 text-sm font-black text-[#15110d] outline-none"
         >
-          {voiceChoices.length === 0 ? <option value="">当前设备暂无可用声音</option> : voiceChoices.map((item) => (
+          {voiceChoices.length === 0 ? <option value="">当前设备暂无可用的自然声音</option> : voiceChoices.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label} · {item.note}
             </option>
           ))}
         </select>
       </label>
-      <VoicePreviewButton voice={voice} />
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="text-[11px] font-black text-[#7c6d5d]">讲述感觉</span>
+          <select
+            value={voiceStyle}
+            onChange={(event) => onVoiceStyleChange(event.target.value as VoiceStyle)}
+            className="mt-1 h-9 w-full rounded-xl border border-[#d9c7aa] bg-white px-2 text-xs font-black text-[#15110d] outline-none"
+          >
+            {voiceStyleChoices.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-black text-[#7c6d5d]">语速</span>
+          <select
+            value={voiceSpeed}
+            onChange={(event) => onVoiceSpeedChange(event.target.value)}
+            className="mt-1 h-9 w-full rounded-xl border border-[#d9c7aa] bg-white px-2 text-xs font-black text-[#15110d] outline-none"
+          >
+            <option value="0.92">舒缓</option>
+            <option value="1.05">自然（推荐）</option>
+            <option value="1.0">标准</option>
+            <option value="1.08">稍快</option>
+          </select>
+        </label>
+      </div>
+      <VoicePreviewButton voice={voice} style={voiceStyle} speed={voiceSpeed} sampleText={sampleText} />
       <SettingSlider icon={Type} label={`字幕长度 ${subtitleMaxChars} 字`} min={12} max={32} value={subtitleMaxChars} onChange={onMaxCharsChange} />
       <SettingSlider icon={Type} label={`字幕大小 ${subtitleFontSize}`} min={28} max={72} value={subtitleFontSize} onChange={onFontSizeChange} />
       <div className="mt-3">
@@ -464,10 +531,10 @@ function OutputSettings({
   );
 }
 
-function VoicePreviewButton({ voice }: { voice: VoiceChoice }) {
+function VoicePreviewButton({ voice, style, speed, sampleText }: { voice: VoiceChoice; style: VoiceStyle; speed: string; sampleText: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const preview = voiceChoices.find((item) => item.id === voice) ?? voiceChoices[0];
+  const preview = voice;
 
   useEffect(
     () => () => {
@@ -484,12 +551,31 @@ function VoicePreviewButton({ voice }: { voice: VoiceChoice }) {
       return;
     }
     try {
-      const audio = new Audio(`/api/voice/preview?provider=macos-say&voice=${encodeURIComponent(voice)}`);
+      const response = await fetch("/api/voice/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: voice.provider,
+          voice: voice.id,
+          style,
+          speed,
+          pitch: "0Hz",
+          volume: "+0%",
+          text: sampleText
+        })
+      });
+      if (!response.ok) throw new Error("voice-preview-unavailable");
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const audio = new Audio(objectUrl);
       audioRef.current = audio;
       audio.onended = () => {
         setIsPlaying(false);
+        URL.revokeObjectURL(objectUrl);
       };
-      audio.onerror = () => setIsPlaying(false);
+      audio.onerror = () => {
+        setIsPlaying(false);
+        URL.revokeObjectURL(objectUrl);
+      };
       audio.onpause = () => setIsPlaying(false);
       setIsPlaying(true);
       await audio.play();
@@ -502,7 +588,7 @@ function VoicePreviewButton({ voice }: { voice: VoiceChoice }) {
     <div className="mt-2 flex items-center justify-between gap-3 rounded-[16px] border border-[#d9c7aa] bg-white/62 p-2.5">
       <div className="min-w-0">
         <div className="truncate text-xs font-black text-[#15110d]">{preview.preview}</div>
-        <div className="mt-0.5 text-[11px] font-bold text-[#8a7865]">选择后先听一听，再决定用于整支视频</div>
+        <div className="mt-0.5 text-[11px] font-bold text-[#8a7865]">试听会念真实口播片段；成片使用完全相同的声音设置</div>
       </div>
       <button
         type="button"
@@ -949,17 +1035,26 @@ function InsightBlock({ label, value }: { label: string; value: string }) {
 function DeliveryChecklist({ project }: { project: ProjectDetail | null }) {
   const voiceStatus = (project?.files["voice/voice-status.json"] ?? {}) as { generated?: boolean; provider?: string; reason?: string };
   const renderStatus = (project?.files["render/render-status.json"] ?? {}) as { ready?: boolean; props_ready?: boolean; audio_ready?: boolean; ffmpeg_ready?: boolean; next_action?: string };
-  const score = (project?.files["insights/score.json"] ?? {}) as { script_score?: number; animation_score?: number; research_score?: number; render_score?: number; problems?: string[]; suggestions?: string[] };
+  const narrative = (project?.files["script/narrative-timeline.json"] ?? {}) as { beats?: unknown[]; publication?: { status?: "ready" | "blocked" } };
+  const timedNarrative = (project?.files["voice/timed-narrative.json"] ?? {}) as { timedBeats?: unknown[]; captions?: unknown[]; totalDurationSeconds?: number };
+  const animation = (project?.files["animation/remotion-props.json"] ?? {}) as { timedVisualBeats?: unknown[] };
+  const score = (project?.files["insights/score.json"] ?? {}) as { script_score?: number; animation_score?: number; research_score?: number; render_score?: number; release_ready?: boolean; problems?: string[]; suggestions?: string[] };
   const items = [
     { label: "创作角度", ready: Boolean(project?.files["insights/insight.json"]) },
-    { label: "口播故事", ready: Boolean(project?.files["script/script.json"]) },
-    { label: "动画分镜", ready: Boolean(project?.files["storyboard/storyboard.json"]) },
-    { label: "字幕文案", ready: Boolean(project?.textFiles["subtitles/subtitles.srt"]) },
-    { label: "配音内容", ready: Boolean(voiceStatus.generated) },
-    { label: "发布版本", ready: Boolean(renderStatus.ready) }
+    { label: `逐句脚本${narrative.beats?.length ? ` · ${narrative.beats.length}段` : ""}`, ready: narrative.publication?.status === "ready" },
+    { label: `自然配音${timedNarrative.totalDurationSeconds ? ` · ${Math.round(timedNarrative.totalDurationSeconds)}秒` : ""}`, ready: Boolean(voiceStatus.generated && timedNarrative.timedBeats?.length) },
+    { label: `同步字幕${timedNarrative.captions?.length ? ` · ${timedNarrative.captions.length}条` : ""}`, ready: Boolean(timedNarrative.captions?.length) },
+    { label: `内容分镜${animation.timedVisualBeats?.length ? ` · ${animation.timedVisualBeats.length}镜` : ""}`, ready: Boolean(animation.timedVisualBeats?.length) },
+    { label: "发布验收", ready: Boolean(renderStatus.ready && score.release_ready) }
   ];
   return (
     <div className="grid gap-3">
+      <section className="rounded-[22px] border border-[#b9d8ff] bg-[#eaf3ff]/72 p-4 shadow-sm">
+        <div className="text-xs font-black text-[#2454a6]">这支视频的同步链路</div>
+        <p className="mt-2 text-sm font-bold leading-6 text-[#243044]">
+          同一句口播，会同时驱动声音、字幕和画面。只有四项都对齐，才会显示为可发布成片。
+        </p>
+      </section>
       {items.map((item) => (
         <div key={item.label} className="flex items-center justify-between rounded-[20px] border border-[#dccbb3] bg-[#fff8ed]/66 p-4">
           <span className="font-black text-[#15110d]">{item.label}</span>
@@ -968,7 +1063,10 @@ function DeliveryChecklist({ project }: { project: ProjectDetail | null }) {
       ))}
       {(score.script_score || score.problems?.length || score.suggestions?.length) && (
         <div className="rounded-[22px] border border-[#dccbb3] bg-[#fff8ed]/66 p-4">
-          <div className="text-xs font-black text-[#7c6d5d]">发布前检查</div>
+          <div className="flex items-center justify-between gap-3 text-xs font-black text-[#7c6d5d]">
+            <span>发布前检查</span>
+            <span className={cn("rounded-full px-2.5 py-1", score.release_ready ? "bg-[#e7f5e9] text-[#247447]" : "bg-[#f0e0ca] text-[#7a6044]")}>{score.release_ready ? "可以发布" : "需要继续打磨"}</span>
+          </div>
           <div className="mt-3 grid grid-cols-4 gap-2">
             <QualityScore label="素材" value={score.research_score} />
             <QualityScore label="故事" value={score.script_score} />

@@ -22,14 +22,16 @@ describe("OpenAICompatibleProvider", () => {
     const response = await provider.generate([{ role: "user", content: "返回 JSON" }], {
       agentName: "connection-test",
       responseFormat: "json",
-      temperature: 0
+      temperature: 0,
+      enableThinking: false
     });
 
     assert.equal(capturedUrl, "https://example.test/v1/chat/completions");
     assert.equal(new Headers(capturedInit?.headers).get("Authorization"), "Bearer test-key");
-    const body = JSON.parse(String(capturedInit?.body)) as { model: string; response_format?: { type?: string } };
+    const body = JSON.parse(String(capturedInit?.body)) as { model: string; enable_thinking?: boolean; response_format?: { type?: string } };
     assert.equal(body.model, "qwen3.7-plus");
     assert.equal(body.response_format?.type, "json_object");
+    assert.equal(body.enable_thinking, false);
     assert.equal(response.content, '{"ok":true}');
     assert.equal(response.input_tokens, 8);
   });

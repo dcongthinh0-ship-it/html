@@ -15,11 +15,24 @@ export const projectRequestSchema = z.object({
   full_animation: z.literal(true).default(true),
   voice: z
     .object({
-      provider: z.enum(["macos-say", "edge-tts"]).default("macos-say"),
-      voice: z.string().default("Tingting"),
-      speed: z.string().default("1.0")
+      /** Edge Neural is the release default. macOS say is only permitted as an explicit local-development fallback. */
+      provider: z.enum(["edge-tts", "macos-say"]).default("edge-tts"),
+      voice: z.string().min(1).default("zh-CN-XiaoxiaoNeural"),
+      speed: z.string().regex(/^\d+(?:\.\d+)?$/u, "语速必须是正数").default("1.05"),
+      style: z.enum(["neutral", "professional", "warm", "energetic", "calm"]).default("professional"),
+      pitch: z.string().default("+0Hz"),
+      volume: z.string().default("+0%"),
+      development_fallback: z.boolean().default(false)
     })
-    .default({ provider: "macos-say", voice: "Tingting", speed: "1.0" }),
+    .default({
+      provider: "edge-tts",
+      voice: "zh-CN-XiaoxiaoNeural",
+      speed: "1.05",
+      style: "professional",
+      pitch: "+0Hz",
+      volume: "+0%",
+      development_fallback: false
+    }),
   subtitle_style: z
     .object({
       max_chars: z.number().int().min(12).max(32).default(22),

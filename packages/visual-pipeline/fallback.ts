@@ -57,7 +57,10 @@ function fallbackProps(sceneId: BuiltinSceneId, beat: ScriptBeat): Record<string
 
   switch (sceneId) {
     case "title":
-      return { title, subtitle: firstClause(beat.narration, 52) };
+      // Title scenes use the same 42-character per-line budget as the visual
+      // QA contract.  A longer subtitle would pass schema validation but still
+      // overflow in the actual composition.
+      return { title, subtitle: firstClause(beat.narration, 42) };
     case "timeline":
     case "process":
       return { title, nodes: points };

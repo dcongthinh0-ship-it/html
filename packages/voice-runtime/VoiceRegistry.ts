@@ -1,5 +1,10 @@
 import type { VoiceDescriptor, VoiceProvider, VoiceSynthesisRequest, VoiceSynthesisResult } from "./VoiceProvider";
 
+export interface VoiceSynthesisPolicy {
+  /** Required to synthesize with a provider marked developmentFallbackOnly. */
+  allowDevelopmentFallback?: boolean;
+}
+
 export class VoiceRegistry {
   private readonly providers = new Map<string, VoiceProvider>();
 
@@ -24,9 +29,12 @@ export class VoiceRegistry {
     return (await this.capabilities()).flatMap((item) => item.voices);
   }
 
-  async synthesize(providerId: string, request: VoiceSynthesisRequest): Promise<VoiceSynthesisResult> {
+  async synthesize(providerId: string, request: VoiceSynthesisRequest, policy: VoiceSynthesisPolicy = {}): Promise<VoiceSynthesisResult> {
     const provider = this.providers.get(providerId);
     if (!provider || !(await provider.isAvailable())) throw new Error(`Voice provider is unavailable: ${providerId}`);
+    if (provider.developmentFallbackOnly && !policy.allowDevelopmentFallback) {
+      throw new Error(`Voice provider requires an explicit development fallback: ${providerId}`);
+    }
     const voices = await provider.listVoices();
     if (!voices.some((voice) => voice.id === request.voiceId)) throw new Error(`Voice is unavailable: ${providerId}/${request.voiceId}`);
     return provider.synthesize(request);

@@ -4,17 +4,15 @@ import { copyFile } from "node:fs/promises";
 import path from "node:path";
 import { AssetIntakeService } from "@hot-explainer/asset-intake";
 import { FileAssetRepository } from "@hot-explainer/assets";
-import type { CandidateSource, ProjectDetail, ProjectRequest, StepName } from "@hot-explainer/shared";
+import type { CandidateSource, NarrativeTimeline, ProjectDetail, ProjectRequest, StepName } from "@hot-explainer/shared";
 import { WORKFLOW_STEPS } from "@hot-explainer/shared";
 import { FileProjectStore, ProjectPaths } from "@hot-explainer/storage";
 import { LLMCallLogger } from "@hot-explainer/llm";
-import { MediaPythonClient } from "@hot-explainer/media-worker-client";
 import {
-  alignSubtitleSegmentsToAudio,
   createDefaultVoiceRegistry,
+  TimelineVoiceDirector,
   subtitleSegmentsToSrt,
-  subtitleSegmentsToVtt,
-  validateSubtitleAlignment
+  subtitleSegmentsToVtt
 } from "@hot-explainer/voice-runtime";
 import {
   RemotionFfmpegRenderExecutor,
@@ -30,14 +28,14 @@ import {
   describeRemotionCode,
   discoverCandidates,
   generateInsight,
-  generateScript,
   generateStoryboard,
-  generateVoicePlan,
   planAnimation,
   planValidatedShots,
   researchSources,
+  resolveVoiceConfiguration,
   scoreProject,
-  understandVideos
+  understandVideos,
+  writeScript
 } from "@hot-explainer/agents";
 import { LocalJobRunner } from "./LocalJobRunner";
 
@@ -131,18 +129,22 @@ export class WorkflowRunner {
       }
 
       if (step === "script") {
-        const insight = (project.files["insights/insight.json"] ?? {}) as { main_argument?: string };
-        const script = generateScript(request, insight);
+        const insight = (project.files["insights/insight.json"] ?? {}) as Parameters<typeof writeScript>[0]["insight"];
+        const sources = ((project.files["research/sources.json"] as { sources?: Parameters<typeof writeScript>[0]["sources"] } | undefined)?.sources ?? []);
+        const logger = new LLMCallLogger(this.store.projectPaths().file(projectId, "logs/llm-calls.jsonl"));
+        const script = await writeScript({ request, insight, sources }, { logger });
+        await this.store.writeJson(projectId, "script/narrative-timeline.json", script.timeline);
         await this.store.writeText(projectId, "script/script.md", script.markdown);
-        await this.store.writeJson(projectId, "script/script.json", script.json);
+        await this.store.writeJson(projectId, "script/script.json", script.legacy.json);
         await this.store.writeJson(projectId, "script/hook-options.json", script.hooks);
         await this.store.writeText(projectId, "script/publish-copy.md", script.publishCopy);
         return;
       }
 
       if (step === "storyboard") {
-        const script = project.files["script/script.json"] as Parameters<typeof generateStoryboard>[0] | undefined;
-        const storyboard = generateStoryboard(script ?? { chapters: [] });
+        const timeline = project.files["script/narrative-timeline.json"] as NarrativeTimeline | undefined;
+        const script = (project.files["script/script.json"] ?? {}) as { title?: string; chapters?: Parameters<typeof generateStoryboard>[0]["chapters"] };
+        const storyboard = generateStoryboard(timeline ? { title: script.title, timeline } : { title: script.title, chapters: script.chapters ?? [] });
         await this.store.writeJson(projectId, "storyboard/storyboard.json", storyboard.json);
         await this.store.writeText(projectId, "storyboard/storyboard.md", storyboard.markdown);
         return;
@@ -158,7 +160,7 @@ export class WorkflowRunner {
         await this.store.writeJson(projectId, "animation/motion-canvas-plan.json", animation.motionCanvasPlan);
         await this.store.writeJson(projectId, "animation/style-guide.json", animation.styleGuide);
         await this.store.writeJson(projectId, "animation/shot-plan.json", visual.shotPlan);
-        await this.store.writeJson(projectId, "animation/visual-qa.json", visual.qa);
+        await this.store.writeJson(projectId, "animation/visual-qa.json", combineVisualQa(visual));
         return;
       }
 
@@ -168,48 +170,78 @@ export class WorkflowRunner {
       }
 
       if (step === "voice") {
-        const script = (project.files["script/script.json"] ?? {}) as { full_script?: string };
-        const voice = generateVoicePlan(script, request);
+        const timeline = project.files["script/narrative-timeline.json"] as NarrativeTimeline | undefined;
+        if (!timeline?.beats?.length || timeline.publication.status !== "ready") {
+          throw new Error("脚本尚未通过内容审校，不能生成正式配音或成片。");
+        }
         const paths = this.store.projectPaths();
-        const voiceProvider = request.voice?.provider ?? "macos-say";
-        const audioFile = voiceProvider === "edge-tts" ? "voice/voice.mp3" : "voice/voice.aiff";
-        const audioPath = paths.file(projectId, audioFile);
-        const voiceStatus = await this.tryVoice(audioPath, voice.ttsInput, voiceProvider, request.voice?.voice);
-        if (voiceStatus.generated) voiceStatus.audio_file = audioFile;
-        let segments = voice.timing.sentences;
-        let measuredDurationSeconds: number | undefined;
-        if (voiceStatus.generated) {
-          try {
-            const probe = await new MediaPythonClient().call<Record<string, unknown>>("probe_audio", { path: audioPath });
-            measuredDurationSeconds = extractMediaDuration(probe);
-            if (measuredDurationSeconds) segments = alignSubtitleSegmentsToAudio(segments, measuredDurationSeconds);
-          } catch {
-            // The estimated timing remains usable; QA records any duration mismatch later.
-          }
-        }
-        if (measuredDurationSeconds) {
-          const renderProps = project.files["animation/remotion-props.json"] as RenderPropsForTiming | undefined;
-          if (renderProps) {
-            await this.store.writeJson(
-              projectId,
-              "animation/remotion-props.json",
-              alignRenderPropsToAudio(renderProps, measuredDurationSeconds)
-            );
-          }
-        }
-        const alignmentIssues = validateSubtitleAlignment(segments, measuredDurationSeconds, request.subtitle_style?.max_chars ?? 22);
-        await this.store.writeText(projectId, "voice/tts-input.txt", voice.ttsInput);
-        await this.store.writeJson(projectId, "voice/voice-timing.json", {
-          ...voice.timing,
-          sentences: segments,
-          measured_duration_seconds: measuredDurationSeconds,
-          alignment_issues: alignmentIssues
+        const configuration = resolveVoiceConfiguration(request);
+        const voice = await new TimelineVoiceDirector({ registry: createDefaultVoiceRegistry() }).direct({
+          beats: timeline.beats,
+          voice: {
+            provider: configuration.provider,
+            voiceId: configuration.voice,
+            speed: Number(configuration.speed),
+            style: configuration.style,
+            pitch: configuration.pitch,
+            volume: configuration.volume,
+            developmentFallback: configuration.development_fallback
+          },
+          outputDirectory: paths.file(projectId, "voice/beats"),
+          combinedOutputPath: paths.file(projectId, "voice/voice.mp3"),
+          maxCaptionChars: request.subtitle_style?.max_chars ?? 22
         });
-        await this.store.writeJson(projectId, "voice/tts-plan.json", voice.localTts);
-        await this.store.writeJson(projectId, "subtitles/subtitles.json", { language: "zh-CN", segments });
-        await this.store.writeText(projectId, "subtitles/subtitles.srt", subtitleSegmentsToSrt(segments));
-        await this.store.writeText(projectId, "subtitles/subtitles.vtt", subtitleSegmentsToVtt(segments));
-        await this.store.writeJson(projectId, "voice/voice-status.json", voiceStatus);
+        const actualStoryboard = generateStoryboard({
+          title: timeline.title,
+          timeline: {
+            ...timeline,
+            beats: timeline.beats.map((beat) => {
+              const timing = voice.timedBeats.find((candidate) => candidate.id === beat.id);
+              return { ...beat, startSeconds: timing?.startSeconds, endSeconds: timing?.endSeconds };
+            })
+          }
+        });
+        const visual = planValidatedShots(actualStoryboard.json);
+        const animation = planAnimation(
+          { ...actualStoryboard.json, captions: voice.captions },
+          timeline.title,
+          request.subtitle_style
+        );
+        const props = {
+          ...animation.props,
+          video: { ...animation.props.video, durationSeconds: voice.totalDurationSeconds },
+          timedBeats: voice.timedBeats,
+          captions: voice.captions
+        };
+        await this.store.writeJson(projectId, "storyboard/storyboard.json", actualStoryboard.json);
+        await this.store.writeText(projectId, "storyboard/storyboard.md", actualStoryboard.markdown);
+        await this.store.writeJson(projectId, "animation/remotion-props.json", props);
+        await this.store.writeJson(projectId, "animation/shot-plan.json", visual.shotPlan);
+        await this.store.writeJson(projectId, "animation/visual-qa.json", combineVisualQa(visual));
+        await this.store.writeText(projectId, "voice/tts-input.txt", timeline.fullScript);
+        await this.store.writeJson(projectId, "voice/timed-narrative.json", voice);
+        await this.store.writeJson(projectId, "voice/voice-timing.json", {
+          provider: configuration.provider,
+          voice: configuration.voice,
+          style: configuration.style,
+          measured_duration_seconds: voice.totalDurationSeconds,
+          sentences: voice.captions,
+          timed_beats: voice.timedBeats,
+          authoritative: true
+        });
+        await this.store.writeJson(projectId, "voice/tts-plan.json", configuration);
+        await this.store.writeJson(projectId, "subtitles/subtitles.json", { language: "zh-CN", segments: voice.captions, authoritative: true });
+        await this.store.writeText(projectId, "subtitles/subtitles.srt", subtitleSegmentsToSrt(voice.captions));
+        await this.store.writeText(projectId, "subtitles/subtitles.vtt", subtitleSegmentsToVtt(voice.captions));
+        await this.store.writeJson(projectId, "voice/voice-status.json", {
+          generated: true,
+          provider: configuration.provider,
+          voice: configuration.voice,
+          format: "mp3",
+          audio_file: "voice/voice.mp3",
+          measured_duration_seconds: voice.totalDurationSeconds,
+          authoritative_timing: true
+        });
         return;
       }
 
@@ -236,20 +268,6 @@ export class WorkflowRunner {
   private readCandidates(value: unknown): CandidateSource[] {
     const candidates = (value as { candidates?: CandidateSource[] } | undefined)?.candidates;
     return candidates ?? [];
-  }
-
-  private async tryVoice(outputPath: string, text: string, provider: "macos-say" | "edge-tts", voice = "Tingting") {
-    try {
-      const result = await createDefaultVoiceRegistry().synthesize(provider, { text, voiceId: voice, outputPath });
-      return { generated: true, provider, voice, format: result.format, audio_file: "" };
-    } catch (error) {
-      return {
-        generated: false,
-        provider,
-        reason: error instanceof Error ? error.message : String(error),
-        audio_file: null
-      };
-    }
   }
 
   private async executeRender(projectId: string, project: ProjectDetail) {
@@ -329,40 +347,16 @@ export class WorkflowRunner {
   }
 }
 
-function extractMediaDuration(probe: Record<string, unknown>) {
-  const direct = Number(probe.duration_seconds);
-  if (Number.isFinite(direct) && direct > 0) return direct;
-  const nested = probe.format;
-  if (typeof nested === "object" && nested !== null && "duration" in nested) {
-    const duration = Number((nested as { duration?: unknown }).duration);
-    if (Number.isFinite(duration) && duration > 0) return duration;
-  }
-  return undefined;
-}
-
-interface RenderPropsForTiming {
-  video?: { durationSeconds?: number; [key: string]: unknown };
-  scenes?: Array<{ start_time?: number; end_time?: number; [key: string]: unknown }>;
-  [key: string]: unknown;
-}
-
-function alignRenderPropsToAudio(props: RenderPropsForTiming, durationSeconds: number): RenderPropsForTiming {
-  const sceneEnd = Math.max(0, ...(props.scenes ?? []).map((scene) => Number(scene.end_time) || 0));
-  const plannedDuration = Number(props.video?.durationSeconds) || sceneEnd || durationSeconds;
-  const scale = durationSeconds / plannedDuration;
+function combineVisualQa(visual: ReturnType<typeof planValidatedShots>) {
+  const base = visual.qa as unknown as { passed?: boolean; warnings?: unknown[]; [key: string]: unknown };
+  const timelineIssues = visual.timelineQa.issues;
   return {
-    ...props,
-    video: { ...props.video, durationSeconds },
-    scenes: props.scenes?.map((scene) => ({
-      ...scene,
-      start_time: roundTiming((Number(scene.start_time) || 0) * scale),
-      end_time: roundTiming((Number(scene.end_time) || 0) * scale)
-    }))
+    ...base,
+    passed: base.passed !== false && visual.timelineQa.pass,
+    warnings: [...(base.warnings ?? []), ...timelineIssues.filter((issue) => issue.severity === "warning")],
+    errors: timelineIssues.filter((issue) => issue.severity === "error"),
+    timeline: visual.timelineQa
   };
-}
-
-function roundTiming(value: number) {
-  return Math.round(value * 1_000) / 1_000;
 }
 
 interface RenderPathSet {
@@ -404,6 +398,10 @@ class ProjectRenderStatusStore implements RenderStatusStore {
 }
 
 function expectedDuration(project: ProjectDetail) {
+  const canonical = (project.files["voice/timed-narrative.json"] ?? {}) as { totalDurationSeconds?: number };
+  const canonicalDuration = Number(canonical.totalDurationSeconds);
+  if (Number.isFinite(canonicalDuration) && canonicalDuration > 0) return canonicalDuration;
+
   const timing = (project.files["voice/voice-timing.json"] ?? {}) as { sentences?: Array<{ end?: number }> };
   const timedEnd = Math.max(0, ...(timing.sentences ?? []).map((sentence) => Number(sentence.end) || 0));
   if (timedEnd > 0) return timedEnd;
@@ -463,7 +461,7 @@ function createQualityFindings(
 
 function categoryForProblem(problem: string): FinalQACategory {
   if (/来源|链接|证据/u.test(problem)) return "facts";
-  if (/脚本|文案|英文/u.test(problem)) return "script";
+  if (/脚本|文案|英文|叙事|口播内容|内容节拍/u.test(problem)) return "script";
   if (/字幕/u.test(problem)) return "subtitle";
   if (/配音|旁白|音频/u.test(problem)) return "audio";
   if (/动画|分镜|Remotion|画面/u.test(problem)) return "visual";

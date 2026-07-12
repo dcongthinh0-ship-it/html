@@ -1,21 +1,68 @@
-export function generateVoicePlan(
-  script: { full_script?: string },
-  settings?: { voice?: { provider?: "macos-say" | "edge-tts"; voice?: string; speed?: string }; subtitle_style?: { max_chars?: number } }
-) {
-  const text = script.full_script ?? "";
+export type VoiceProviderChoice = "edge-tts" | "macos-say";
+export type VoiceDeliveryStyle = "neutral" | "professional" | "warm" | "energetic" | "calm";
+
+export interface VoicePlanSettings {
+  voice?: {
+    provider?: VoiceProviderChoice;
+    voice?: string;
+    speed?: string;
+    style?: VoiceDeliveryStyle;
+    pitch?: string;
+    volume?: string;
+    development_fallback?: boolean;
+  };
+  subtitle_style?: { max_chars?: number };
+}
+
+export interface ResolvedVoiceConfiguration {
+  provider: VoiceProviderChoice;
+  voice: string;
+  speed: string;
+  style: VoiceDeliveryStyle;
+  pitch: string;
+  volume: string;
+  development_fallback: boolean;
+}
+
+/**
+ * Production defaults are intentionally neural. The macOS voice is available
+ * only if a caller explicitly marks this request as a local development fallback.
+ */
+export function resolveVoiceConfiguration(settings?: VoicePlanSettings): ResolvedVoiceConfiguration {
+  const input = settings?.voice;
+  const provider = input?.provider ?? "edge-tts";
+  const developmentFallback = input?.development_fallback === true;
+  if (provider === "macos-say" && !developmentFallback) {
+    throw new Error("macOS say can only be used with development_fallback: true");
+  }
+  return {
+    provider,
+    voice: input?.voice?.trim() || (provider === "edge-tts" ? "zh-CN-XiaoxiaoNeural" : "Tingting"),
+    speed: normalizeSpeed(input?.speed),
+    style: input?.style ?? "professional",
+    pitch: input?.pitch ?? "+0Hz",
+    volume: input?.volume ?? "+0%",
+    development_fallback: developmentFallback
+  };
+}
+
+/**
+ * A pre-synthesis plan retained for backwards compatibility with older
+ * workflow callers. Its estimates are only planning aids; TimelineVoiceDirector
+ * replaces them with measured beat timing before a release render.
+ */
+export function generateVoicePlan(script: { full_script?: string }, settings?: VoicePlanSettings) {
+  const text = script.full_script?.trim() ?? "";
   const maxChars = settings?.subtitle_style?.max_chars ?? 22;
-  const voice = settings?.voice?.voice || "Tingting";
-  const sentences = text
-    .split(/[。！？\n]+/)
-    .flatMap((item) => splitSubtitleText(item.trim(), maxChars))
-    .filter(Boolean);
+  const configuration = resolveVoiceConfiguration(settings);
+  const sentences = splitChineseSemanticCaptions(text, maxChars);
   let cursor = 0;
   const timing = sentences.map((sentence, index) => {
-    const duration = Math.max(2.4, sentence.length * 0.18);
+    const duration = Math.max(1.2, sentence.length * 0.18);
     const segment = {
       id: `sent_${String(index + 1).padStart(3, "0")}`,
-      start: Number(cursor.toFixed(2)),
-      end: Number((cursor + duration).toFixed(2)),
+      start: Number(cursor.toFixed(3)),
+      end: Number((cursor + duration).toFixed(3)),
       text: sentence
     };
     cursor += duration;
@@ -23,44 +70,57 @@ export function generateVoicePlan(
   });
   const srt = timing.map((item, index) => `${index + 1}\n${formatTime(item.start)} --> ${formatTime(item.end)}\n${item.text}\n`).join("\n");
   const vtt = `WEBVTT\n\n${timing.map((item) => `${formatVttTime(item.start)} --> ${formatVttTime(item.end)}\n${item.text}\n`).join("\n")}`;
+  const audioFile = configuration.provider === "edge-tts" ? "voice/voice.mp3" : "voice/voice.aiff";
   return {
     ttsInput: text,
-    timing: { provider: settings?.voice?.provider ?? "macos-say", voice, speed: settings?.voice?.speed ?? "1.0", pitch: "0", sentences: timing },
-    subtitles: { language: "zh-CN", segments: timing },
+    timing: { ...configuration, sentences: timing, estimated: true },
+    subtitles: { language: "zh-CN", segments: timing, estimated: true },
     srt,
     vtt,
     localTts: {
-      provider: "macos-say",
-      voice,
-      audio_file: "voice/voice.aiff",
-      fallback_provider: "edge-tts"
+      provider: configuration.provider,
+      voice: configuration.voice,
+      style: configuration.style,
+      speed: configuration.speed,
+      pitch: configuration.pitch,
+      volume: configuration.volume,
+      development_fallback: configuration.development_fallback,
+      audio_file: audioFile
     }
   };
 }
 
-function splitSubtitleText(text: string, maxChars: number) {
-  const limit = Math.max(12, Math.min(32, maxChars));
-  if (text.length <= limit) return [text];
+/** Never slices a Chinese clause at an arbitrary character boundary. */
+export function splitChineseSemanticCaptions(text: string, maxChars = 22) {
+  const limit = Math.max(12, Math.min(32, Math.floor(maxChars)));
+  return text
+    .split(/(?<=[。！？!?])|\n+/u)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .flatMap((sentence) => splitSentenceAtClauses(sentence, limit));
+}
+
+function splitSentenceAtClauses(sentence: string, limit: number) {
+  if (sentence.length <= limit) return [sentence];
+  const clauses = sentence.split(/(?<=[，、；：,;:])/u).filter(Boolean);
+  if (clauses.length < 2) return [sentence];
   const chunks: string[] = [];
   let current = "";
-  for (const part of text.split(/([，、：；])/)) {
-    if (!part) continue;
-    if ((current + part).length > limit && current) {
-      chunks.push(current.replace(/[，、：；]$/u, ""));
-      current = part.replace(/^[，、：；]/u, "");
+  for (const clause of clauses) {
+    if (current && `${current}${clause}`.length > limit) {
+      chunks.push(current.trim());
+      current = clause;
     } else {
-      current += part;
+      current += clause;
     }
   }
-  if (current) chunks.push(current.replace(/[，、：；]$/u, ""));
-  return chunks.flatMap((chunk) => {
-    if (chunk.length <= limit + 2) return [chunk];
-    const pieces: string[] = [];
-    for (let index = 0; index < chunk.length; index += limit) {
-      pieces.push(chunk.slice(index, index + limit));
-    }
-    return pieces;
-  });
+  if (current.trim()) chunks.push(current.trim());
+  return chunks;
+}
+
+function normalizeSpeed(speed?: string) {
+  const parsed = Number(speed ?? "1.05");
+  return Number.isFinite(parsed) && parsed > 0 ? String(parsed) : "1.05";
 }
 
 function formatTime(seconds: number) {

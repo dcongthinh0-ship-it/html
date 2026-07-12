@@ -5,44 +5,60 @@ import { z } from "zod";
 import { createDefaultVoiceRegistry } from "@hot-explainer/voice-runtime";
 
 const requestSchema = z.object({
-  provider: z.enum(["macos-say", "edge-tts"]).default("macos-say"),
-  voice: z.string().min(1)
+  provider: z.enum(["macos-say", "edge-tts"]).default("edge-tts"),
+  voice: z.string().min(1),
+  speed: z.coerce.number().positive().max(2).default(1),
+  style: z.enum(["neutral", "professional", "warm", "energetic", "calm"]).default("professional"),
+  pitch: z.string().default("0Hz"),
+  volume: z.string().default("+0%"),
+  text: z.string().trim().min(1).max(360).optional(),
+  developmentFallback: z.boolean().default(false)
 });
 
-const previewCopy: Record<string, string> = {
-  Tingting: "你好，这是一段成片声音试听。",
-  Sinji: "你好，呢段係成片聲音試聽。",
-  Meijia: "你好，這是一段成片聲音試聽。",
-  Yuna: "안녕하세요. 이것은 영상 목소리 미리듣기입니다."
-};
+const defaultPreviewCopy = "这不是固定提示音，而是成片真实口播的试听。我们会先用证据判断，再把复杂问题讲得清楚、自然、有节奏。";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const voice = url.searchParams.get("voice");
   if (voice) {
-    const provider = url.searchParams.get("provider") ?? "macos-say";
-    const parsed = requestSchema.parse({ provider, voice });
-    return synthesizePreview(parsed.provider, parsed.voice);
+    const parsed = requestSchema.parse({
+      provider: url.searchParams.get("provider") ?? "edge-tts",
+      voice,
+      speed: url.searchParams.get("speed") ?? "1",
+      style: url.searchParams.get("style") ?? "professional",
+      pitch: url.searchParams.get("pitch") ?? "0Hz",
+      volume: url.searchParams.get("volume") ?? "+0%",
+      text: url.searchParams.get("text") ?? undefined,
+      developmentFallback: url.searchParams.get("developmentFallback") === "true"
+    });
+    return synthesizePreview(parsed);
   }
   const capabilities = await createDefaultVoiceRegistry().capabilities();
   return Response.json({ capabilities });
 }
 
 export async function POST(request: Request) {
-  const { provider, voice } = requestSchema.parse(await request.json());
-  return synthesizePreview(provider, voice);
+  return synthesizePreview(requestSchema.parse(await request.json()));
 }
 
-async function synthesizePreview(provider: "macos-say" | "edge-tts", voice: string) {
+async function synthesizePreview(input: z.infer<typeof requestSchema>) {
   const directory = await mkdtemp(path.join(tmpdir(), "studio-voice-"));
-  const outputPath = path.join(directory, provider === "edge-tts" ? "preview.mp3" : "preview.wav");
+  const outputPath = path.join(directory, input.provider === "edge-tts" ? "preview.mp3" : "preview.wav");
 
   try {
-    const result = await createDefaultVoiceRegistry().synthesize(provider, {
-      text: previewCopy[voice] ?? "你好，这是一段成片声音试听。",
-      voiceId: voice,
-      outputPath
-    });
+    const result = await createDefaultVoiceRegistry().synthesize(
+      input.provider,
+      {
+        text: input.text ?? defaultPreviewCopy,
+        voiceId: input.voice,
+        outputPath,
+        speed: input.speed,
+        style: input.style,
+        pitch: input.pitch,
+        volume: input.volume
+      },
+      { allowDevelopmentFallback: input.developmentFallback }
+    );
     const audio = await readFile(result.outputPath);
     return new Response(audio, {
       headers: {

@@ -52,28 +52,67 @@ async function createFixture(audioFormat: "aiff" | "mp3") {
   const store = new FileProjectStore(paths);
   const project = await store.createProject(request);
   const projectId = project.manifest.project_id;
+  const beats = [
+    ["beat-001", 0, 4],
+    ["beat-002", 4, 8],
+    ["beat-003", 8, 12.2]
+  ].map(([id, start, end], order) => ({
+    id: String(id),
+    order,
+    narration: `第 ${order + 1} 个经过来源核验的中文判断，解释创作者该如何做出具体选择。`.repeat(2),
+    sourceIds: ["source-1"],
+    evidence: [{ sourceId: "source-1", claim: "公开来源支持本条可复述判断。" }],
+    onScreenText: [`判断 ${order + 1}`],
+    visualIntent: { layout: "comparison", description: "以对比呈现当前判断。", emphasis: ["具体选择"], motion: "compare" },
+    estimatedDurationSeconds: Number(end) - Number(start),
+    startSeconds: Number(start),
+    endSeconds: Number(end)
+  }));
+  const captions = beats.map((beat) => ({
+    id: beat.id,
+    beatId: beat.id,
+    text: `判断 ${beat.order + 1} 的选择`,
+    start: beat.startSeconds,
+    end: beat.endSeconds,
+    startSeconds: beat.startSeconds,
+    endSeconds: beat.endSeconds
+  }));
   await store.writeJson(projectId, "animation/remotion-props.json", {
     video: { title: "渲染测试", subtitle: "中文讲解", durationSeconds: 12.2 },
-    scenes: []
+    scenes: [],
+    timedVisualBeats: beats.map((beat) => ({ ...beat, narrationBeatId: beat.id, layout: "comparison", motion: "compare" })),
+    captions
   });
   await store.writeJson(projectId, "voice/voice-timing.json", {
-    sentences: [{ id: "sentence-1", start: 0, end: 12.2, text: "测试旁白" }]
+    sentences: captions
   });
+  await store.writeJson(projectId, "voice/timed-narrative.json", { totalDurationSeconds: 12.2, timedBeats: beats });
   await writeFile(paths.file(projectId, `voice/voice.${audioFormat}`), "fake-audio");
   await store.writeJson(projectId, "research/sources.json", {
     sources: [{ url: "https://example.com/source" }]
   });
   await store.writeJson(projectId, "script/script.json", {
     title: "中文渲染测试",
-    full_script: "这是已经核验的中文测试脚本。",
-    chapters: [{ voiceover: "这是已经核验的中文测试脚本。" }]
+    full_script: beats.map((beat) => beat.narration).join(""),
+    chapters: [{ voiceover: beats.map((beat) => beat.narration).join("") }]
+  });
+  await store.writeJson(projectId, "script/narrative-timeline.json", {
+    schemaVersion: "1.0",
+    mode: "llm",
+    publication: { status: "ready", reasons: [] },
+    title: "中文渲染测试",
+    hook: "先看经过来源核验的判断。",
+    targetDurationSeconds: 12.2,
+    estimatedDurationSeconds: 12.2,
+    beats
   });
   await store.writeJson(projectId, "storyboard/storyboard.json", {
     scenes: [{ on_screen_text: ["测试画面"] }]
   });
   await store.writeJson(projectId, "subtitles/subtitles.json", {
-    segments: [{ text: "测试旁白" }]
+    segments: captions
   });
+  await store.writeJson(projectId, "animation/visual-qa.json", { passed: true, warnings: [] });
   return { paths, store, projectId };
 }
 

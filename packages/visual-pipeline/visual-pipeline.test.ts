@@ -117,6 +117,21 @@ describe("deterministic fallback shots", () => {
     const qa = runVisualQa(first.shots, createBuiltinSceneRegistry());
     assert.equal(qa.passed, true);
   });
+
+  it("keeps generated title subtitles inside the composition text budget", () => {
+    const plan = createBeatPlan();
+    plan.beats[0] = {
+      ...plan.beats[0]!,
+      narration: "这是一条很长的开场说明，用来验证自动生成的标题场景不会把整句口播强行塞进屏幕的副标题区域，从而影响用户观看。"
+    };
+
+    const generated = generateFallbackShots(plan);
+    const firstShot = generated.shots[0]!;
+    const subtitle = String(firstShot.props.subtitle ?? "");
+
+    assert.ok([...subtitle].length <= 42);
+    assert.equal(runVisualQa(generated.shots, createBuiltinSceneRegistry()).passed, true);
+  });
 });
 
 function shot(overrides: Partial<VisualShot> = {}): VisualShot {

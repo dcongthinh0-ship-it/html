@@ -21,9 +21,15 @@ export interface ProjectRequest {
   output_format: "landscape_16_9";
   full_animation: true;
   voice?: {
-    provider: "macos-say" | "edge-tts";
+    provider: "edge-tts" | "macos-say";
     voice: string;
     speed: string;
+    /** Delivery intent is retained with the render artifact even when a provider cannot synthesize a native style. */
+    style: "neutral" | "professional" | "warm" | "energetic" | "calm";
+    pitch: string;
+    volume: string;
+    /** Required whenever macOS say is deliberately selected for local development. */
+    development_fallback: boolean;
   };
   subtitle_style?: {
     max_chars: number;

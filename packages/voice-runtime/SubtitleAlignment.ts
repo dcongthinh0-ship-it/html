@@ -11,12 +11,25 @@ export interface AlignmentIssue {
   message: string;
 }
 
+/**
+ * Break Chinese captions only at sentence or clause boundaries. We deliberately
+ * leave a very long unpunctuated clause intact instead of slicing through a
+ * word/term just to meet a character count.
+ */
+export function splitChineseSemanticCaptions(text: string, maxChars = 22): string[] {
+  const limit = Math.max(12, Math.min(32, Math.floor(maxChars)));
+  const sentences = text
+    .split(/(?<=[。！？!?])/u)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return sentences.flatMap((sentence) => splitSentenceAtClauseBoundaries(sentence, limit));
+}
+
 export function createSentenceTiming(text: string, maxChars = 22, charactersPerSecond = 5.5): SubtitleSegment[] {
   const chunks = text
-    .split(/(?<=[。！？!?])|\n+/u)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .flatMap((sentence) => Array.from({ length: Math.ceil(sentence.length / maxChars) }, (_, index) => sentence.slice(index * maxChars, (index + 1) * maxChars)));
+    .split(/\n+/u)
+    .flatMap((line) => splitChineseSemanticCaptions(line, maxChars));
   let cursor = 0;
   return chunks.map((chunk, index) => {
     const duration = Math.max(1.2, chunk.length / charactersPerSecond);
@@ -24,6 +37,26 @@ export function createSentenceTiming(text: string, maxChars = 22, charactersPerS
     cursor += duration;
     return segment;
   });
+}
+
+function splitSentenceAtClauseBoundaries(sentence: string, limit: number): string[] {
+  if (sentence.length <= limit) return [sentence];
+  const clauses = sentence.split(/(?<=[，、；：,;:])/u).filter(Boolean);
+  if (clauses.length < 2) return [sentence];
+
+  const chunks: string[] = [];
+  let current = "";
+  for (const clause of clauses) {
+    const candidate = `${current}${clause}`;
+    if (current && candidate.length > limit) {
+      chunks.push(current.trim());
+      current = clause;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks;
 }
 
 export function validateSubtitleAlignment(segments: readonly SubtitleSegment[], audioDurationSeconds?: number, maxChars = 22): AlignmentIssue[] {
